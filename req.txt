@@ -1,0 +1,9 @@
+httpx_auth
+openai
+langgraph
+loguru
+graphviz
+streamlit>=1.36
+
+#pip install httpx_auth openai langgraph streamlit>=1.36 loguru graphviz
+
