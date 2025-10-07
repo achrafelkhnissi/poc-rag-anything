@@ -1,23 +1,25 @@
 import os, random
 from typing import Any, Dict, List, Optional
-import os
-
-from typing import Optional, List, Dict
-from elasticsearch import Elasticsearch
-from advisor_app.config import CONFIG
-
-import os
 import httpx
 import asyncio
 from typing import Optional
 from openai import AsyncOpenAI
 from httpx_auth import HeaderApiKey
+from elasticsearch import Elasticsearch
+from dotenv import load_dotenv
+from advisor_app.config import CONFIG
+
+#ronment variables from .env file
+load_dotenv()
 
 
 # ==================
 # Config via ELK
 # ==================
-USE_RAG_ANYTHING = False
+# Allow disabling ElasticSearch usage for local/demo runs by setting the
+# environment variable USE_RAG_ANYTHING=1|true. This keeps the module usable
+# when ES/certs aren't available locally.
+USE_RAG_ANYTHING = str(os.getenv("USE_RAG_ANYTHING", "false")).lower() in ("1", "true", "yes")
 ES_INDEX_INCIDENT_NAME = os.getenv('ES_INDEX_INCIDENT_NAME', 'opendata-aiops_internal-incident-similarity_ukg2')
 ES_MODEL_ID = os.getenv('ES_MODEL_ID','multilingual-e5-large')
 KEY_LOC = os.getenv('KEY_LOC','/mnt/data/certs/aiops-opendata-prod.key')
@@ -26,25 +28,44 @@ ES_HOST = os.getenv('ES_HOST','https://es-opendata.group.echonet:9200')
 CA_CERT = os.getenv('CA_CERT','/mnt/data/certs/cert.pem')
 elastic_client: Optional[Elasticsearch] = None
 if not USE_RAG_ANYTHING:
-    es_config = {
-        'hosts': ES_HOST,
-        'ca_certs': CA_CERT,
-        'client_cert': CTR_LOC,
-        'client_key': KEY_LOC
-    }
-    elastic_client = Elasticsearch(**es_config, request_timeout=3600, verify_certs=True)
+    # Check if we're using HTTPS (requires SSL) or HTTP (no SSL)
+    if ES_HOST.startswith('https://'):
+        # HTTPS - use SSL certificates
+        es_config = {
+            'hosts': ES_HOST,
+            'ca_certs': CA_CERT,
+            'client_cert': CTR_LOC,
+            'client_key': KEY_LOC,
+            'verify_certs': True
+        }
+    else:
+        # HTTP - no SSL certificates needed
+        es_config = {
+            'hosts': ES_HOST,
+            'verify_certs': False
+        }
+
+    elastic_client = Elasticsearch(**es_config, request_timeout=3600)
 
 
 # ==================
 # Config via OPENAI
 # ==================
-OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "https://llmaas-ap88967-prod.data.cloud.net.intra")
-OPENAI_API_KEY  = os.getenv("OPENAI_API_KEY", "sk-IrvTUvMaL-ITG-AIOPS-dev")
-OPENAI_MODEL    = os.getenv("OPENAI_MODEL", "Meta-Llama-33-70B-Instruct")
-SSL_CERT_FILE   = os.getenv("SSL_CERT_FILE", "/mnt/data/certs/cert.pem")
-os.environ.setdefault("REQUESTS_CA_BUNDLE", SSL_CERT_FILE)
-os.environ["REQUESTS_CA_BUNDLE"] = "/mnt/data/certs/cert.pem"
-os.environ["SSL_CERT_FILE"] = "/mnt/data/certs/cert.pem"
+OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "")
+OPENAI_API_KEY  = os.getenv("OPENAI_API_KEY", "")
+OPENAI_MODEL    = os.getenv("OPENAI_MODEL", "")
+SSL_CERT_FILE   = os.getenv("SSL_CERT_FILE", "")
+
+# Only set SSL certificate environment variables if the certificate file exists
+# This prevents SSL errors in local development environments
+import os.path
+if os.path.exists(SSL_CERT_FILE):
+    os.environ.setdefault("REQUESTS_CA_BUNDLE", SSL_CERT_FILE)
+    os.environ["REQUESTS_CA_BUNDLE"] = SSL_CERT_FILE
+    os.environ["SSL_CERT_FILE"] = SSL_CERT_FILE
+else:
+    # For local development, don't set SSL certificate paths that don't exist
+    SSL_CERT_FILE = None
 
 # _client_lock = asyncio.Lock()
 # _cached_client: Optional[AsyncOpenAI] = None
@@ -65,6 +86,22 @@ async def get_incident_by_id(incident_id: str) -> Optional[Dict[str, Any]]:
     'cmdb_ci',
     'business_service'
     ]
+
+    # If USE_RAG_ANYTHING is enabled, return a mock incident for demo purposes
+    if USE_RAG_ANYTHING:
+        return {
+            "id": incident_id,
+            "number": incident_id,
+            "short_description": f"Sample incident {incident_id} for demo purposes",
+            "description": f"This is a mock incident created for demonstration. In a real environment, this would be fetched from the incident management system.",
+            "priority": "2",
+            "state_display": "Resolved",
+            "risk": "Low",
+            "u_environment": "Production",
+            "opened_at": "2024-01-15T10:30:00Z",
+            "cmdb_ci": "web-server-prod-01",
+            "business_service": "Customer Portal"
+        }
 
     if elastic_client is None:
         raise RuntimeError("ElasticSearch client not initialized")
@@ -127,12 +164,12 @@ async def get_incident_by_id(incident_id: str) -> Optional[Dict[str, Any]]:
     }
 
     return None
-    
+
 async def semantic_search_incidents(
     text_short_desc: str,
     text_desc: str,
     priorities=("1", "2", "3"),
-    states=("Closed", "Resolved"), 
+    states=("Closed", "Resolved"),
     limit: int = 5) -> List[Dict]:
     """
     If RagAnything is OFF -> Elastic
@@ -145,7 +182,7 @@ async def semantic_search_incidents(
     # ElasticSearch version
     if elastic_client is None:
         raise RuntimeError("ElasticSearch client not initialized")
-        
+
     common_filter = [
         {"range": {"opened_at": {"gte": "now-2y", "lte": "now"}}},
         {"terms": {"priority": list(priorities)}},
@@ -196,7 +233,7 @@ async def semantic_search_incidents(
                 "priority", "state", "opened_at",
                 "cmdb_ci", "business_service",
                 "close_notes", "close_code",
-                # "work_notes_display", 
+                # "work_notes_display",
             ]
         },
     }
@@ -206,41 +243,60 @@ async def semantic_search_incidents(
 
 async def _resolve_redirect(url: str) -> str:
     """Résout l’URL finale (si ton service redirige)."""
-    async with httpx.AsyncClient(verify=SSL_CERT_FILE, follow_redirects=True, timeout=10) as cli:
+    async with httpx.AsyncClient(verify=SSL_CERT_FILE if SSL_CERT_FILE else True, follow_redirects=True, timeout=10) as cli:
         r = await cli.head(url)
         r.raise_for_status()
         return str(r.url)
 
 async def get_openai_client() -> AsyncOpenAI:
     """
-    Retourne un client AsyncOpenAI configuré pour ton service interne
-    (header `api_key`, cert SSL, base_url résolue).
+    Retourne un client AsyncOpenAI configuré pour l'API OpenAI.
     """
     global _cached_client, _client_lock
 
     if _cached_client is not None:
         return _cached_client
-    if _client_lock is not None:
-        return _client_lock
+
+    if _client_lock is None:
+        _client_lock = asyncio.Lock()
 
     async with _client_lock:
         if _cached_client:
             return _cached_client
 
-        base = await _resolve_redirect(OPENAI_BASE_URL)
-        # Auth via header `api_key` (spécifique à ton infra)
-        auth = HeaderApiKey(OPENAI_API_KEY, "api_key")
-        http_client = httpx.AsyncClient(auth=auth, verify=SSL_CERT_FILE, timeout=60)
+        # Use the base URL directly without redirect resolution for OpenAI API
+        base = OPENAI_BASE_URL
 
-        _cached_client = AsyncOpenAI(
-            base_url=base,
-            api_key= "sk-YLcbxvcH04eyq37h7MbGYg",
-            http_client=http_client,
-        )
+        # For standard OpenAI API, use the default authentication (api_key parameter)
+        # Don't use custom auth headers for the official OpenAI API
+        if "api.openai.com" in OPENAI_BASE_URL:
+            http_client = httpx.AsyncClient(
+                verify=not (SSL_CERT_FILE == ""),
+                timeout=60
+            )
+            _cached_client = AsyncOpenAI(
+                base_url=base,
+                api_key=OPENAI_API_KEY,
+                http_client=http_client,
+            )
+        else:
+            # For custom OpenAI-compatible APIs, use custom auth
+            auth = HeaderApiKey(OPENAI_API_KEY, "api_key")
+            http_client = httpx.AsyncClient(
+                auth=auth,
+                verify=SSL_CERT_FILE if SSL_CERT_FILE else True,
+                timeout=60
+            )
+            _cached_client = AsyncOpenAI(
+                base_url=base,
+                api_key=OPENAI_API_KEY,
+                http_client=http_client,
+            )
+
         return _cached_client
 
 async def ask_text(prompt: str,
-                 system: str="You are a helpful SRE assistant", 
+                 system: str="You are a helpful SRE assistant",
                  temperature: float = 0.0,
                  max_tokens: int = 500) -> str:
     """
@@ -272,7 +328,7 @@ async def _resolve_redirect(url: str) -> str:
     """
     if not url:
         return url
-    async with httpx.AsyncClient(verify=SSL_CERT_FILE, follow_redirects=True, timeout=15.0) as cli:
+    async with httpx.AsyncClient(verify=SSL_CERT_FILE if SSL_CERT_FILE else True, follow_redirects=True, timeout=15.0) as cli:
         r = await cli.head(url)
         r.raise_for_status()
         return str(r.url)
@@ -294,41 +350,10 @@ async def _get_httpx_client() -> httpx.AsyncClient:
             # Si ton backend exige un header custom (ex: "api_key": ...), dé-commente:
             # headers = {"api_key": OPENAI_API_KEY}   # <— exemple
             # _httpx_client = httpx.AsyncClient(verify=SSL_CERT_FILE, timeout=60.0, headers=headers)
-            _httpx_client = httpx.AsyncClient(verify=SSL_CERT_FILE, timeout=60.0)
+            _httpx_client = httpx.AsyncClient(verify=SSL_CERT_FILE if SSL_CERT_FILE else True, timeout=60.0)
     return _httpx_client
 
-async def get_openai_client() -> AsyncOpenAI:
-    """
-    Lazy init du client AsyncOpenAI :
-      - crée la Lock et le client seulement ici (loop OK)
-      - résout base_url (redirection) si nécessaire
-    """
-    global _cached_client, _client_lock, _cached_base
 
-    if _cached_client is not None:
-        return _cached_client
-
-    if _client_lock is None:
-        _client_lock = asyncio.Lock()
-
-    async with _client_lock:
-        if _cached_client is not None:
-            return _cached_client
-
-        base = OPENAI_BASE_URL
-        if base and base.startswith("http"):
-            _cached_base = _cached_base or await _resolve_redirect(base)
-        else:
-            _cached_base = base or None
-
-        httpx_cli = await _get_httpx_client()
-
-        _cached_client = AsyncOpenAI(
-            base_url=_cached_base,          # None => valeur par défaut lib
-            api_key="sk-YLcbxvcH04eyq37h7MbGYg",         # gère Authorization: Bearer ...
-            http_client=httpx_cli,
-        )
-        return _cached_client
 
 async def ask_text(
     prompt: str,
@@ -354,5 +379,3 @@ async def ask_text(
         max_tokens=max_tokens,
     )
     return resp.choices[0].message.content.strip()
-
-

@@ -1,9 +1,11 @@
 httpx_auth
 openai
-langgraph
+langgraph[studio]
+langsmith
 loguru
 graphviz
 streamlit>=1.36
+python-dotenv
+pydantic>=2.0
 
-#pip install httpx_auth openai langgraph streamlit>=1.36 loguru graphviz
-
+#pip install httpx_auth openai langgraph[studio] langsmith streamlit>=1.36 loguru graphviz python-dotenv pydantic

@@ -1,6 +1,6 @@
 from __future__ import annotations
 from typing import Any, Dict, List, Optional, Union, Literal
-from pydantic import i, Field, ConfigDict, field_validator
+from pydantic import BaseModel, Field, ConfigDict, field_validator
 
 Intent = Literal["GENERAL", "RESOLUTION", "EXPLORE"]
 Mode = Literal["hit", "fallback"]

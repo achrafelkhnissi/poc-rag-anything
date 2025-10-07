@@ -1,3 +1,37 @@
+# PoC RAG Anything - Incident Advisor
+
+This project implements an intelligent incident management system using LangGraph for workflow orchestration and RAG (Retrieval-Augmented Generation) for incident resolution recommendations.
+
+## Quick Start
+
+### Running the Streamlit App
+```bash
+# Install dependencies
+pip install -r req.txt
+
+# Copy and configure environment
+cp .env.example .env
+# Edit .env with your API keys
+
+# Run the Streamlit application
+streamlit run advisor_app/app.py
+```
+
+### Using LangGraph Studio
+```bash
+# Install LangGraph CLI
+pip install langgraph-cli
+
+# Start LangGraph Studio
+langgraph dev
+
+# Open http://localhost:8123 in your browser
+```
+
+For detailed LangGraph Studio usage, see [LANGGRAPH_STUDIO.md](LANGGRAPH_STUDIO.md).
+
+---
+
 # Technical Design Review (TDR) – Exploration Branch
 
 ## 1. Objectif
@@ -21,9 +55,9 @@ La branche **Exploration** permet de répondre aux questions de l’utilisateur 
 
 ## 3. Tools utilisés
 
-a) `get_incident_by_id(incident_id)` : récupère un incident depuis **Elasticsearch**. 
+a) `get_incident_by_id(incident_id)` : récupère un incident depuis **Elasticsearch**.
 
-b) LLM (`# ask_text`) avec `PROMPT_EXPLORE_INCIDENT` : génère un résumé enrichi ou une réponse ciblée 
+b) LLM (`# ask_text`) avec `PROMPT_EXPLORE_INCIDENT` : génère un résumé enrichi ou une réponse ciblée
 *(peut ne pas être considéré comme un “tool”)*.
 
 
@@ -49,5 +83,3 @@ b) LLM (`# ask_text`) avec `PROMPT_EXPLORE_INCIDENT` : génère un résumé enri
 - `What do you know about INC11588803?` → **EXPLORE**
 - `What is the priority of this incident?` → **EXPLORE**
 - `propose a resolution for this incident.` → **RESOLUTION**
-
-

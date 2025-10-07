@@ -90,6 +90,3 @@ def format_ci_line(ci: CIValue, label: str) -> Optional[str]:
     if meta:
         line += f" (_{', '.join(meta)}_)"
     return line
-
-
-

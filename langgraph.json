@@ -1,0 +1,10 @@
+{
+  "dependencies": [
+    "./advisor_app"
+  ],
+  "graphs": {
+    "incident_advisor": "./studio_graph.py:create_graph"
+  },
+  "env": ".env",
+  "python_version": "3.11"
+}

@@ -1,9 +1,13 @@
 import streamlit as st
 import asyncio
 import os
+from dotenv import load_dotenv
 from models import GraphState
 from graph_workflow import build_graph
 from utils import extract_incident_id
+
+# Load environment variables from .env file
+load_dotenv()
 
 st.set_page_config(page_title="Demo", page_icon="🧭", layout="wide")
 
@@ -133,4 +137,3 @@ if user_query:
     if st.session_state.get("debug") and dbg is not None:
         assistant_msg["debug"] = dbg
     st.session_state.history.append(assistant_msg)
-

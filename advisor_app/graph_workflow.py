@@ -1,6 +1,7 @@
 from __future__ import annotations
 import time
 import datetime
+from datetime import timezone
 import inspect
 from typing import Any, Dict, List
 from langgraph.graph import StateGraph, END, START
@@ -224,11 +225,11 @@ def _route_menu(state: GraphState) -> str:
         return "general"
     return "pinned"
 
-NEAR_DUP_MAX_RANK = 2       
-USE_RELATIVE_GUARD = True 
-MIN_S1_SHARE = 0.30         
-MIN_MARGIN   = 0.15         
-TOPK_FOR_SHARE = 5  
+NEAR_DUP_MAX_RANK = 2
+USE_RELATIVE_GUARD = True
+MIN_S1_SHARE = 0.30
+MIN_MARGIN   = 0.15
+TOPK_FOR_SHARE = 5
 
 # ============================= Nodes =============================
 
@@ -319,7 +320,7 @@ async def node_incident_exploration(state: GraphState) -> GraphState:
             "I couldn't find a pinned incident for this question. "
             "Please provide an incident number (e.g., `INC12345678`) or pin one first."
         )
-        state.decision = Decision(mode="general", best_score=0.0)
+        state.decision = Decision(mode="fallback", best_score=0.0)
         _timing(state, "explore_ms", t0)
         append_log(state, "Explore skipped: no pinned incident.")
         return state
@@ -341,7 +342,7 @@ async def node_incident_exploration(state: GraphState) -> GraphState:
 
         bs = format_ci_line(inc.business_service, "business_service")
         if bs: details.append(bs)
-        ci = format_ci_line(inc.cmdb_ci, "cmdb_ci") 
+        ci = format_ci_line(inc.cmdb_ci, "cmdb_ci")
         if ci: details.append(ci)
 
         if inc.opened_at:
@@ -599,5 +600,3 @@ def build_graph():
     g.add_edge("format", "update_memory")
 
     return g.compile()
-
-

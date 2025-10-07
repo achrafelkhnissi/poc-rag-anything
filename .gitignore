@@ -1,0 +1,8 @@
+.venv/
+.vscode/
+*.pyc
+__pycache__/
+.env
+
+# LangGraph Studio files
+.langgraph_api/
